@@ -105,7 +105,17 @@ fi
 print_info "Checking for yt-dlp..."
 if ! command -v yt-dlp &> /dev/null; then
     print_info "Installing yt-dlp..."
-    python3 -m pip install --user yt-dlp
+    if command -v pipx &> /dev/null; then
+        print_info "Using pipx to install yt-dlp..."
+        pipx install yt-dlp || pipx upgrade yt-dlp
+    elif command -v brew &> /dev/null; then
+        print_info "Using Homebrew to install yt-dlp..."
+        brew install yt-dlp
+    else
+        print_warning "pipx and Homebrew were not found; using a Jiblia-managed virtual environment."
+        python3 -m venv "$INSTALL_DIR/yt-dlp-venv"
+        "$INSTALL_DIR/yt-dlp-venv/bin/python" -m pip install --upgrade yt-dlp
+    fi
     print_status "yt-dlp installed successfully"
 else
     print_status "yt-dlp already installed: $(yt-dlp --version)"

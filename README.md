@@ -210,7 +210,9 @@ chmod +x ~/.jiblia/jiblia
 **3. yt-dlp not found**
 ```bash
 # Install yt-dlp manually
-python3 -m pip install --user yt-dlp
+brew install yt-dlp
+# or
+pipx install yt-dlp
 ```
 
 **4. FFmpeg warnings**

@@ -43,6 +43,7 @@ import getpass
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -77,6 +78,7 @@ SUPPORTED_PLATFORMS = {
 
 # Default save path - dynamically set to user's Downloads folder
 DEFAULT_SAVE_PATH = os.path.expanduser("~/Downloads/")
+LOCAL_YT_DLP_VENV = os.path.expanduser("~/.jiblia/yt-dlp-venv")
 
 # Platform-specific installation instructions
 PLATFORM_REQUIREMENTS = {
@@ -177,7 +179,8 @@ def get_playlist_name(url: str) -> Optional[str]:
     """
     try:
         # Use yt-dlp to get playlist info
-        command = ["yt-dlp", "--dump-json", "--playlist-items", "1", url]
+        yt_dlp = find_yt_dlp() or "yt-dlp"
+        command = [yt_dlp, "--dump-json", "--playlist-items", "1", url]
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         
         if result.returncode == 0:
@@ -425,40 +428,117 @@ def get_output_path(custom_path: Optional[str] = None) -> str:
     return output_path
 
 
-def install_yt_dlp() -> bool:
+def get_local_yt_dlp_path() -> str:
+    """Return the yt-dlp executable path inside Jiblia's local virtualenv."""
+    bin_dir = "Scripts" if os.name == "nt" else "bin"
+    executable = "yt-dlp.exe" if os.name == "nt" else "yt-dlp"
+    return os.path.join(LOCAL_YT_DLP_VENV, bin_dir, executable)
+
+
+def find_yt_dlp() -> Optional[str]:
+    """Find an available yt-dlp executable without modifying the system."""
+    configured_path = os.environ.get("JIBLIA_YTDLP_PATH")
+    if configured_path and os.path.isfile(configured_path) and os.access(configured_path, os.X_OK):
+        return configured_path
+
+    system_path = shutil.which("yt-dlp")
+    if system_path:
+        return system_path
+
+    for candidate in (
+        os.path.expanduser("~/.local/bin/yt-dlp"),
+        "/opt/homebrew/bin/yt-dlp",
+        "/usr/local/bin/yt-dlp",
+    ):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+
+    local_path = get_local_yt_dlp_path()
+    if os.path.isfile(local_path) and os.access(local_path, os.X_OK):
+        return local_path
+
+    return None
+
+
+def install_yt_dlp() -> Optional[str]:
     """
     Automatically install yt-dlp package if it's not available.
 
-    Attempts to install yt-dlp using pip through the current Python interpreter.
+    Attempts to install yt-dlp as an executable using pipx, Homebrew, or a
+    Jiblia-owned virtual environment. This avoids writing into externally
+    managed Python environments such as Homebrew Python.
     This function is called automatically when yt-dlp command is not found.
 
     Returns:
-        bool: True if installation was successful, False otherwise
+        Optional[str]: Path to yt-dlp if installation was successful, otherwise None
 
     Raises:
-        subprocess.CalledProcessError: If pip installation fails
+        subprocess.CalledProcessError: If an installation command fails
 
     Examples:
-        >>> if install_yt_dlp():
-        ...     print("yt-dlp is now available")
+        >>> yt_dlp_path = install_yt_dlp()
+        >>> if yt_dlp_path:
+        ...     print(f"yt-dlp is now available at {yt_dlp_path}")
         Installing yt-dlp...
         yt-dlp installed successfully!
-        True
 
     Note:
-        Requires pip to be available and internet connection for downloading.
+        Requires internet connection for downloading.
         Falls back to manual installation instructions if automatic install fails.
     """
+    existing_path = find_yt_dlp()
+    if existing_path:
+        return existing_path
+
     print("Installing yt-dlp...")
+
+    install_methods = []
+    pipx_path = shutil.which("pipx")
+    if pipx_path:
+        install_methods.append(("pipx", [pipx_path, "install", "yt-dlp"]))
+
+    brew_path = shutil.which("brew")
+    if brew_path:
+        install_methods.append(("Homebrew", [brew_path, "install", "yt-dlp"]))
+
+    for label, command in install_methods:
+        try:
+            print(f"Trying {label}: {' '.join(command)}")
+            subprocess.check_call(command)
+            installed_path = find_yt_dlp()
+            if installed_path:
+                print(f"yt-dlp installed successfully at {installed_path}!")
+                return installed_path
+        except subprocess.CalledProcessError:
+            print(f"{label} install failed, trying next method...")
+
+    local_path = get_local_yt_dlp_path()
+    venv_python = os.path.join(
+        LOCAL_YT_DLP_VENV,
+        "Scripts" if os.name == "nt" else "bin",
+        "python.exe" if os.name == "nt" else "python",
+    )
+
     try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "yt-dlp"])
-        print("yt-dlp installed successfully!")
-        return True
+        if not os.path.exists(venv_python):
+            print(f"Creating local yt-dlp environment at {LOCAL_YT_DLP_VENV}...")
+            subprocess.check_call([sys.executable, "-m", "venv", LOCAL_YT_DLP_VENV])
+
+        print("Installing yt-dlp into Jiblia's local environment...")
+        subprocess.check_call([venv_python, "-m", "pip", "install", "--upgrade", "yt-dlp"])
+
+        if os.path.isfile(local_path):
+            print(f"yt-dlp installed successfully at {local_path}!")
+            return local_path
     except subprocess.CalledProcessError:
-        print(
-            "Failed to install yt-dlp. Please install it manually with: pip install yt-dlp"
-        )
-        return False
+        pass
+
+    print("Failed to install yt-dlp automatically.")
+    print("Please install it manually with one of:")
+    print("  brew install yt-dlp")
+    print("  pipx install yt-dlp")
+    print(f"  {sys.executable} -m venv {LOCAL_YT_DLP_VENV} && {venv_python} -m pip install yt-dlp")
+    return None
 
 
 def progress_hook(d: Dict[str, Any]) -> None:
@@ -537,16 +617,16 @@ def get_platform_specific_options(platform: str) -> dict:
     """
     # Default options that work well for most platforms
     default_options = {
-        'format': 'best[ext=mp4]/best',
+        'format': None,  # Let yt-dlp choose the best format automatically
         'writeinfojson': True,
         'writethumbnail': True,
         'ignoreerrors': True,
     }
-    
+
     # Platform-specific optimizations
     platform_options = {
         'youtube': {
-            'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+            'format': None,  # Let yt-dlp choose automatically to avoid format issues
             'writesubtitles': True,
             'writeautomaticsub': True,
             'subtitleslangs': ['en'],
@@ -559,7 +639,7 @@ def get_platform_specific_options(platform: str) -> dict:
             'ignoreerrors': True,
         }
     }
-    
+
     return platform_options.get(platform, default_options)
 
 
@@ -682,16 +762,25 @@ def download_with_yt_dlp(url: str, output_path: str, platform: str = 'youtube', 
         else:
             output_template = os.path.join(final_output_path, f"[{platform.upper()}] %(title)s.%(ext)s")
 
+    yt_dlp = find_yt_dlp()
+    if not yt_dlp:
+        print("❌ yt-dlp command not found. Attempting to install...")
+        yt_dlp = install_yt_dlp()
+        if not yt_dlp:
+            return False
+
     # Build the yt-dlp command with platform-specific options
     command = [
-        "yt-dlp",
+        yt_dlp,
         url,
-        "--format",
-        platform_options['format'],
         "-o",
         output_template,
         "--newline",  # Force newlines for better progress parsing
     ]
+
+    # Only add format option if specified (for YouTube, let yt-dlp choose automatically)
+    if platform_options.get('format'):
+        command.extend(["--format", platform_options['format']])
     
     # Add playlist or no-playlist option based on user choice
     if is_playlist:
@@ -798,7 +887,7 @@ def download_with_yt_dlp(url: str, output_path: str, platform: str = 'youtube', 
 
         return False
     except FileNotFoundError:
-        print("❌ yt-dlp command not found. Attempting to install...")
+        print("❌ yt-dlp command disappeared. Attempting to install...")
         if install_yt_dlp():
             print("🔄 Retrying download...")
             return download_with_yt_dlp(url, output_path, platform, is_playlist)
@@ -901,14 +990,20 @@ if __name__ == "__main__":
         # Offer alternative method if download fails
         platform_options = get_platform_specific_options(platform)
         print("\n💡 Alternative method: Try downloading directly with yt-dlp command:")
-        
+
         if is_playlist_download:
-            print(f"yt-dlp -f '{platform_options['format']}' -o '{output_path}/%(playlist_index)02d - %(title)s.%(ext)s' --yes-playlist '{video_url}'")
+            if platform_options.get('format'):
+                print(f"yt-dlp -f '{platform_options['format']}' -o '{output_path}/%(playlist_index)02d - %(title)s.%(ext)s' --yes-playlist '{video_url}'")
+            else:
+                print(f"yt-dlp -o '{output_path}/%(playlist_index)02d - %(title)s.%(ext)s' --yes-playlist '{video_url}'")
         else:
-            print(f"yt-dlp -f '{platform_options['format']}' -o '{output_path}/%(title)s.%(ext)s' --no-playlist '{video_url}'")
+            if platform_options.get('format'):
+                print(f"yt-dlp -f '{platform_options['format']}' -o '{output_path}/%(title)s.%(ext)s' --no-playlist '{video_url}'")
+            else:
+                print(f"yt-dlp -o '{output_path}/%(title)s.%(ext)s' --no-playlist '{video_url}'")
 
         if platform == 'youtube':
-            print("\n💡 Or if you don't have ffmpeg installed:")
+            print("\n💡 Or if you want to force a specific format:")
             playlist_flag = "--yes-playlist" if is_playlist_download else "--no-playlist"
             template = "%(playlist_index)02d - %(title)s.%(ext)s" if is_playlist_download else "%(title)s.%(ext)s"
             print(f"yt-dlp -f 'best[ext=mp4]/best' -o '{output_path}/{template}' {playlist_flag} '{video_url}'")

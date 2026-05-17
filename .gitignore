@@ -43,6 +43,7 @@ Thumbs.db
 
 # Logs
 *.log
+.claude/
 
 # Downloaded content (for testing)
 test_downloads/
