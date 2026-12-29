@@ -1,270 +1,92 @@
-# 🌐 Jiblia - Universal Video Downloader
+# Jiblia
 
-A powerful command-line tool for downloading videos from **1000+ platforms** using yt-dlp. Simple, fast, and works everywhere.
+Download videos from YouTube, TikTok, X, Instagram, Reddit, Vimeo and
+[1000+ other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
+with one short command. Jiblia is a thin layer of sensible defaults on top of
+[yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-```
-📺 YouTube | 🎤 TikTok | 🐦 Twitter | 📷 Instagram
-👥 Facebook | 🤖 Reddit | 🟣 Twitch | 🎬 Vimeo + 1000+ more!
-```
+## Installation
 
-## ✨ Features
-
-- 🌍 **Universal Support**: Download from 1000+ platforms via yt-dlp
-- 📁 **Smart Defaults**: Automatically saves to ~/Downloads/ 
-- 🎵 **Playlist Support**: Download entire playlists with organized folder structure
-- 🎯 **Interactive Mode**: Easy-to-use prompts for URLs and options
-- 🚀 **Fast & Reliable**: Built on battle-tested yt-dlp
-- 📊 **Progress Tracking**: Real-time download progress with statistics
-- 🔧 **Flexible Output**: Choose custom download locations
-- 🛡️ **Error Handling**: Graceful fallbacks and helpful error messages
-- 🎨 **Platform Detection**: Automatic optimization for different platforms
-
-## 🚀 Quick Start
-
-### One-Line Installation
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which takes care
+of Python, yt-dlp and the JavaScript runtime that YouTube requires:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yourusername/jiblia/main/install.sh | bash
+uv tool install git+https://github.com/mouaadag/jiblia
 ```
 
-### Manual Installation
+[ffmpeg](https://ffmpeg.org/) is strongly recommended: without it, quality is limited and
+`--audio` does not work. Install it with `brew install ffmpeg` (macOS),
+`sudo apt install ffmpeg` (Debian/Ubuntu) or `winget install ffmpeg` (Windows).
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/yourusername/jiblia.git
-   cd jiblia
-   ```
+**Coming from a version before 4.0?** Use the script below instead: it replaces the old command.
 
-2. **Run the installer**:
-   ```bash
-   ./install.sh
-   ```
-
-3. **Start downloading**:
-   ```bash
-   jiblia
-   ```
-
-## 📖 Usage
-
-### Interactive Mode
 ```bash
+curl -fsSL https://raw.githubusercontent.com/mouaadag/jiblia/main/install.sh | sh
+```
+
+## Usage
+
+```bash
+# Ask for URLs one after the other
 jiblia
-```
-Prompts you for a URL and uses ~/Downloads/ as default location.
 
-### Direct Download
-```bash
-jiblia "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-```
+# Download one or more videos to ~/Downloads
+jiblia "https://vimeo.com/123456789" "https://youtu.be/VIDEO_ID"
 
-### Custom Output Directory
-```bash
-jiblia "https://youtube.com/watch?v=..." -out="/path/to/folder"
-```
+# Choose the folder and limit the resolution
+jiblia "URL" -o ~/Movies --quality 720
 
-### Download Entire Playlist
-```bash
-jiblia "https://youtube.com/playlist?list=PLrAXtmRdnEQy..." --playlist
-```
+# Audio only, as mp3
+jiblia "URL" --audio
 
-### Playlist to Custom Directory
-```bash
-jiblia "https://youtube.com/playlist?list=PLrAXtmRdnEQy..." --playlist -out="/path/to/folder"
+# With subtitles
+jiblia "URL" --subs fr,en
+
+# Every URL listed in a file, one per line
+jiblia -a urls.txt
+
+# Private content you can see in your browser
+jiblia "URL" --cookies-from-browser firefox
 ```
 
-### Interactive with Custom Directory
-```bash
-jiblia -out="/path/to/folder"
-```
+| Option | Effect |
+|--------|--------|
+| `-o`, `-out`, `--output DIR` | Output directory (default: `~/Downloads`) |
+| `--playlist` | Download the whole playlist when the URL is a video inside one |
+| `--audio` | Save the audio only, as mp3 |
+| `--quality HEIGHT` | Maximum resolution, or the closest one available |
+| `--subs LANGS` | Also save subtitles, automatic ones included |
+| `-U`, `--update` | Update Jiblia and yt-dlp |
 
-## 🌐 Supported Platforms
+### Playlists
 
-Jiblia supports **all platforms that yt-dlp supports**, including:
+The URL of a playlist downloads all of it, into its own folder with numbered files. The URL of
+a video *inside* a playlist downloads that video only, unless you add `--playlist`.
 
-| Platform | Status | Notes |
-|----------|--------|-------|
-| 📺 **YouTube** | ✅ Full Support | Videos, playlists, live streams, channels |
-| 🎤 **TikTok** | ✅ Full Support | All public videos |
-| 🐦 **Twitter/X** | ✅ Full Support | Videos and GIFs |
-| 📷 **Instagram** | ✅ Full Support | Posts, stories, reels |
-| 👥 **Facebook** | ✅ Full Support | Public videos |
-| 🤖 **Reddit** | ✅ Full Support | Video posts |
-| 🟣 **Twitch** | ✅ Full Support | VODs and clips |
-| 🎬 **Vimeo** | ✅ Full Support | All public videos |
-| 📱 **And 1000+ more!** | ✅ | [Full list here](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) |
+### yt-dlp options
 
-## 🛠️ Requirements
+Any other option goes to yt-dlp, for example `--format`, `--download-archive` or `--no-quiet`
+to see every step. See the
+[full list](https://github.com/yt-dlp/yt-dlp#usage-and-options). Two differences:
 
-- **Python 3.6+** (automatically checked during installation)
-- **yt-dlp** (automatically installed)
-- **ffmpeg** (recommended for best quality video merging)
+- `-o`/`--output` is a directory, not a file name template.
+- yt-dlp's configuration files are ignored. To use one, add `--config-locations PATH`.
 
-### Installing ffmpeg (optional but recommended)
+### In scripts
 
-**macOS** (Homebrew):
-```bash
-brew install ffmpeg
-```
+Nothing is asked when a URL is given. The exit code is 0 on success and non-zero if
+any download failed; the others still go through.
 
-**Ubuntu/Debian**:
-```bash
-sudo apt install ffmpeg
-```
+## Troubleshooting
 
-**Windows** (Chocolatey):
-```bash
-choco install ffmpeg
-```
+**A site stopped working.** Sites change often and yt-dlp follows: run `jiblia --update`.
 
-## 📁 Directory Structure
+**`jiblia` is not found.** Run `uv tool update-shell`, then open a new terminal.
 
-```
-jiblia/
-├── bin/
-│   ├── jiblia          # Main executable script
-│   └── script.py       # Python downloader logic
-├── docs/               # Documentation
-├── examples/           # Usage examples
-├── install.sh          # Installation script
-├── README.md           # This file
-└── LICENSE             # License information
-```
+## Development
 
-## ⚙️ Configuration
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Default Download Location
+## License
 
-By default, jiblia saves files to `~/Downloads/`. You can:
-
-1. **Use -out flag**: `jiblia "URL" -out="/custom/path"`
-2. **Set during interactive mode**: Choose custom path when prompted
-
-### Platform-Specific Options
-
-Jiblia automatically optimizes downloads based on the platform:
-
-- **YouTube**: Downloads best quality video+audio, includes subtitles
-- **TikTok**: Optimized for mobile video formats
-- **Twitter**: Handles video tweets and GIFs
-- **Instagram**: Works with posts, stories, and reels
-
-## 🔧 Advanced Usage
-
-### Playlist Features
-
-🎵 **Smart Playlist Detection**: Automatically detects playlist URLs and asks if you want to download the entire playlist
-
-🗂️ **Organized Downloads**: Creates a folder with the playlist name and numbers each video (01, 02, 03...)
-
-📝 **Flexible Options**: 
-- Use `--playlist` flag to force playlist download
-- Interactive prompts when playlist URLs are detected
-- Single video download from playlist URLs (just say "no" when prompted)
-
-**Playlist URL Examples:**
-```bash
-# YouTube playlists
-jiblia "https://youtube.com/playlist?list=PLrAXtmRdnEQy..." --playlist
-
-# Video in playlist (will ask if you want full playlist)
-jiblia "https://youtube.com/watch?v=VIDEO_ID&list=PLAYLIST_ID"
-```
-
-### Environment Variables
-
-- `JIBLIA_EXEC_DIR`: Set by jiblia to remember execution directory
-
-### Command Line Options
-
-All yt-dlp options can be passed through:
-
-```bash
-# Download specific format
-jiblia "URL" --format "best[height<=720]"
-
-# Download playlist (creates folder with playlist name)
-jiblia "https://youtube.com/playlist?list=..." --playlist -out="~/Music"
-
-# Download single video from playlist (ignores other videos)
-jiblia "https://youtube.com/watch?v=abc&list=xyz"
-```
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-**1. Command not found: jiblia**
-```bash
-# Make sure ~/.local/bin is in your PATH
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
-```
-
-**2. Permission denied**
-```bash
-# Make sure the script is executable
-chmod +x ~/.jiblia/jiblia
-```
-
-**3. yt-dlp not found**
-```bash
-# Install yt-dlp manually
-brew install yt-dlp
-# or
-pipx install yt-dlp
-```
-
-**4. FFmpeg warnings**
-```bash
-# Install ffmpeg for best quality
-brew install ffmpeg  # macOS
-sudo apt install ffmpeg  # Linux
-```
-
-### Getting Help
-
-```bash
-jiblia --help
-```
-
-## 🚧 Development
-
-### Local Development Setup
-
-```bash
-git clone https://github.com/yourusername/jiblia.git
-cd jiblia
-./install.sh
-```
-
-### Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m 'Add amazing feature'`
-4. Push to the branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**: The powerful engine behind jiblia
-- **[FFmpeg](https://ffmpeg.org/)**: For video/audio processing
-- **Community**: For testing and feedback
-
-## 📊 Statistics
-
-- **1000+ platforms** supported
-- **0 configuration** required
-- **1 command** to download anything
-- **∞ possibilities**
-
----
-
-**Made with ❤️ for the community**
-
-*Star ⭐ this repo if you find it useful!*
+[MIT](LICENSE). Only download content you have the right to download.
