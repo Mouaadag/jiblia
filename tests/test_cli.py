@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 import yt_dlp
@@ -102,18 +103,28 @@ def test_audio(site, out):
 # File names
 
 
+def file_name(info, **params):
+    ydl = yt_dlp.YoutubeDL({"outtmpl": {"default": cli.OUTPUT_TEMPLATE}, **params})
+    return Path(ydl.prepare_filename({"title": "Clip", "id": "x1", "ext": "mp4", **info}))
+
+
 @pytest.mark.parametrize(
     ("info", "expected"),
     [
         ({}, "Clip [x1].mp4"),
         ({"playlist_title": "Mix", "playlist_index": 3}, "Playlist - Mix/03 - Clip [x1].mp4"),
-        ({"playlist_title": "..", "playlist_index": 3}, "Playlist - ../03 - Clip [x1].mp4"),
     ],
 )
 def test_output_template(info, expected):
-    ydl = yt_dlp.YoutubeDL({"outtmpl": {"default": cli.OUTPUT_TEMPLATE}})
-    name = ydl.prepare_filename({"title": "Clip", "id": "x1", "ext": "mp4", **info})
-    assert name.replace("\\", "/").removeprefix("./") == expected
+    assert file_name(info) == Path(expected)
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_playlist_title_cannot_leave_the_output_directory(windows):
+    # yt-dlp writes this folder differently on Windows, where names cannot end with a dot.
+    name = file_name({"playlist_title": "..", "playlist_index": 3}, windowsfilenames=windows)
+    assert len(name.parts) == 2
+    assert name.parts[0].startswith("Playlist - .")
 
 
 # Options
